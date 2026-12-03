@@ -109,8 +109,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--d);outline-offset:2
 // Each committee in data.js: {chamber:"S"|"H", name, D:[[name, state/district, kind, note]...], R:[...],
 // chair120, ranking120, size120?:[D,R], callouts?, extraHtml?, sources?}. kind: ret | leave | risk.
 // Notes of "Ex officio" sit outside the seat count. Without size120, the 120th keeps the 119th size and splits it
-// at the chamber ratio (D 56/100 Senate, 264/435 House); if more members return than a party gets, the page shows seats cut, not who loses one.
-const SHARE={S:56/100,H:264/435};
+// at the chamber ratio (D 56/100 Senate, 260/435 House); if more members return than a party gets, the page shows seats cut, not who loses one.
+const SHARE={S:56/100,H:260/435};
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
 const isEx=m=>m[3]==="Ex officio";
 

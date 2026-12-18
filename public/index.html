@@ -204,6 +204,7 @@ function tile(c,P){
   const r119=`<span class="r">${P.R.list.length}R</span>–<span class="d">${P.D.list.length}D</span>`, r120=`<span class="d">${P.d}D</span>–<span class="r">${P.r}R</span>`;
   return `<div class="tile"><h3>${esc(c.short)}</h3><div class="newd">+${P.D.open} <span>new Democrat${P.D.open===1?"":"s"}</span></div><div class="big">${r119} → ${r120}</div></div>`;
 }
+// id is prefixed so it never matches a #pair hash, which would scroll the page to the docket
 function docket(c,P,id){
   const st=i=>c.status120?` <span class="st">${esc(c.status120[i])}</span>`:"";
     return `<section class="docket" id="${id}">
@@ -230,9 +231,9 @@ function render(id){
   const parts=[pair.S,pair.H].filter(Boolean).map(k=>[k,COMMITTEES[k],project(COMMITTEES[k])]);
   document.getElementById("tiles").innerHTML=parts.map(([k,c,P])=>tile(c,P)).join("");
   const box=document.getElementById("dockets");
-  box.innerHTML=parts.map(([k,c,P])=>docket(c,P,k)).join("");
+  box.innerHTML=parts.map(([k,c,P])=>docket(c,P,"c-"+k)).join("");
   parts.forEach(([k,c,P])=>{
-    const sec=document.getElementById(k);
+    const sec=document.getElementById("c-"+k);
     const R119=`${P.R.list.length}R–${P.D.list.length}D`;
     drawHemi(sec.querySelector('[data-w="119"]'),seatsFor(P,c.chamber,"119"),{text:R119,color:"var(--ink)"});
     drawHemi(sec.querySelector('[data-w="120"]'),seatsFor(P,c.chamber,"120"),{text:`${P.d}D–${P.r}R`,color:"var(--ink)"});

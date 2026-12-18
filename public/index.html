@@ -36,13 +36,11 @@ p{margin:0;max-width:68ch}
 .tile .big .d{color:var(--d)} .tile .big .r{color:var(--r)}
 .newd{font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--d)}
 .newd span{font-size:16px;font-weight:700;margin-left:4px}
-.newcap{color:var(--d);font-weight:700;border:1px dashed var(--d);padding:1px 6px;border-radius:3px}
 #tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--panel);font-size:13px;line-height:1.35;padding:7px 10px;border-radius:5px;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #tip b{display:block;font-size:14px}
 .seat{cursor:pointer}
 .seat circle{transition:transform .12s;transform-box:fill-box;transform-origin:center}
 .seat:hover circle,.seat.on circle{transform:scale(1.35)}
-.tile small{color:var(--muted);font-size:13px}
 #dockets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:20px;align-items:start}
 .docket{container-type:inline-size;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:22px;display:grid;gap:20px}
 .docket-head{display:grid;gap:8px}
@@ -62,7 +60,6 @@ p{margin:0;max-width:68ch}
 .row .rk{font-family:var(--mono);font-size:12px;color:var(--muted)}
 .row .nm{min-width:0} .row .nm em{font-style:normal;color:var(--muted);font-size:12.5px;display:block;line-height:1.35}
 .chip{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;white-space:nowrap;font-family:var(--mono)}
-.chip.ret{color:var(--muted);border:1px solid var(--rule)}
 .chip.leave{background:var(--ink);color:var(--panel)}
 .chip.risk{background:var(--warn-soft);color:var(--warn)}
 .chip.open{border:1px dashed currentColor}
@@ -166,8 +163,7 @@ function drawHemi(svg, seats, center){
     g.dataset.name=s.name; g.dataset.note=s.note;
     svg.appendChild(g);
   });
-  const t=el("text",{x:cx,y:cy-4,"text-anchor":"middle",fill:center.color,"font-family":"Public Sans, system-ui, sans-serif","font-weight":"800","font-size":center.size||15});t.textContent=center.text;svg.appendChild(t);
-  const u=el("text",{x:cx,y:cy+8,"text-anchor":"middle",fill:"var(--muted)","font-size":7.5,"font-family":"Public Sans, system-ui, sans-serif"});u.textContent=center.sub;svg.appendChild(u);
+  const t=el("text",{x:cx,y:cy,"text-anchor":"middle",fill:center.color,"font-family":"Public Sans, system-ui, sans-serif","font-weight":"800","font-size":center.size||15});t.textContent=center.text;svg.appendChild(t);
 }
 const KIND={ret:"Returns",risk:"Uncalled",leave:"Leaves"};
 function seatsFor(P, chamber, which){
@@ -191,7 +187,7 @@ function seatsFor(P, chamber, which){
   d.sort((a,b)=>order[a.k]-order[b.k]||!!b.role-!!a.role); r.sort((a,b)=>order[b.k]-order[a.k]||!!a.role-!!b.role);
   return [...d,...r];
 }
-const CHIP={ret:'<span class="chip ret">Returns</span>',leave:'<span class="chip leave">Leaves</span>',risk:'<span class="chip risk">Uncalled ?</span>'};
+const CHIP={ret:"",leave:'<span class="chip leave">Leaves</span>',risk:'<span class="chip risk">Uncalled ?</span>'};
 function roleTag(r){if(!r)return "";const[a,b]=r;
   return `<span class="role">${a&&b?`${a} → ${b}`:a?`${a}, 119th`:`${b}, 120th`}</span>`;}
 function ledger(side, ex, title, role){
@@ -204,11 +200,9 @@ function ledger(side, ex, title, role){
   ex.forEach(m=>{h+=`<div class="row ${m[2]==="leave"?"left":""}"><span class="rk">·</span><span class="nm"><span>${esc(m[0])}</span> <span class="mono" style="font-size:12px;color:var(--muted)">${esc(m[1])}</span><em>Ex officio, outside the seat count</em></span><span class="chip ex">Ex officio</span></div>`;});
   return h;
 }
-const plural=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
 function tile(c,P){
   const r119=`<span class="r">${P.R.list.length}R</span>–<span class="d">${P.D.list.length}D</span>`, r120=`<span class="d">${P.d}D</span>–<span class="r">${P.r}R</span>`;
-  const rTail=P.R.cut?`${plural(P.R.cut,"Republican seat")} cut; leadership picks who goes.`:P.R.open?`${P.R.open} new Republican${P.R.open===1?"":"s"}.`:"No Republican seat is cut.";
-  return `<div class="tile"><h3>${esc(c.short)}</h3><div class="newd">+${P.D.open} <span>new Democrat${P.D.open===1?"":"s"}</span></div><div class="big">${r119} → ${r120}</div><small>${plural(P.D.leave,"Democrat")} and ${plural(P.R.leave,"Republican")} leave. ${rTail}</small></div>`;
+  return `<div class="tile"><h3>${esc(c.short)}</h3><div class="newd">+${P.D.open} <span>new Democrat${P.D.open===1?"":"s"}</span></div><div class="big">${r119} → ${r120}</div></div>`;
 }
 function docket(c,P,id){
   const st=i=>c.status120?` <span class="st">${esc(c.status120[i])}</span>`:"";
@@ -217,9 +211,9 @@ function docket(c,P,id){
       <dl class="leads" style="margin:0"><dt>Chair</dt><dd><span class="r">${esc(P.R.list[0][0])}</span> → <span class="d">${esc(c.chair120)}</span>${st(0)}</dd>
       <dt>Ranking</dt><dd><span class="d">${esc(P.D.list[0][0])}</span> → <span class="r">${esc(c.ranking120)}</span>${st(1)}</dd></dl></div>
     <div class="charts">
-      <figure class="chart" style="margin:0"><svg data-w="119" role="img" aria-label="119th ${esc(c.name)} seats"></svg><div class="cap"><b>119th today</b> · ${P.R.list.length}R–${P.D.list.length}D · ${P.size} seats</div></figure>
+      <figure class="chart" style="margin:0"><svg data-w="119" role="img" aria-label="119th ${esc(c.name)} seats"></svg><div class="cap"><b>119th today</b></div></figure>
       <div class="arrow" aria-hidden="true">→</div>
-      <figure class="chart" style="margin:0"><svg data-w="120" role="img" aria-label="Projected 120th ${esc(c.name)} seats"></svg><div class="cap"><b>120th projected</b> · ${P.d}D–${P.r}R · <span class="newcap">${P.D.open} new D</span></div></figure>
+      <figure class="chart" style="margin:0"><svg data-w="120" role="img" aria-label="Projected 120th ${esc(c.name)} seats"></svg><div class="cap"><b>120th projected</b></div></figure>
     </div>
     <div class="cols"><div class="ledger dem">${ledger(P.D,P.exD,"Democrats",P.role)}</div><div class="ledger rep">${ledger(P.R,P.exR,"Republicans",P.role)}</div></div>
     ${c.callouts&&c.callouts.length?`<div class="callouts">${c.callouts.map(x=>`<div class="callout">${esc(x)}</div>`).join("")}</div>`:""}
@@ -239,9 +233,9 @@ function render(id){
   box.innerHTML=parts.map(([k,c,P])=>docket(c,P,k)).join("");
   parts.forEach(([k,c,P])=>{
     const sec=document.getElementById(k);
-    const R119=`${P.R.list.length}R–${P.D.list.length}D`, gone=[P.R.leave,P.D.leave];
-    drawHemi(sec.querySelector('[data-w="119"]'),seatsFor(P,c.chamber,"119"),{text:R119,color:"var(--ink)",sub:`${gone[0]} R and ${gone[1]} D leave`});
-    drawHemi(sec.querySelector('[data-w="120"]'),seatsFor(P,c.chamber,"120"),{text:`+${P.D.open} new D`,color:"var(--d)",size:14,sub:`${P.d}D–${P.r}R`});
+    const R119=`${P.R.list.length}R–${P.D.list.length}D`;
+    drawHemi(sec.querySelector('[data-w="119"]'),seatsFor(P,c.chamber,"119"),{text:R119,color:"var(--ink)"});
+    drawHemi(sec.querySelector('[data-w="120"]'),seatsFor(P,c.chamber,"120"),{text:`${P.d}D–${P.r}R`,color:"var(--ink)"});
   });
   document.title=pair.id==="commerce"?"Committees, 120th":`${pair.label} · Committees, 120th`;
 }

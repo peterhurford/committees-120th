@@ -93,6 +93,28 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:now
 .subs .cnt{display:block;font:500 11.5px var(--mono)}
 .subs .mem{grid-template-columns:1fr 1fr;padding:2px 0 10px 16px;font-size:13px}
 @container (max-width:440px){.subs summary{grid-template-columns:1fr 1fr}.subs .sn{grid-column:1/-1}.subs summary .d{padding-left:16px}}
+button.m{all:unset;cursor:pointer;color:inherit}
+button.m:hover{text-decoration:underline;text-underline-offset:2px} s button.m:hover,.left button.m:hover{text-decoration:underline line-through}
+button.m:focus-visible{outline:2px solid var(--d);outline-offset:2px}
+.find{position:relative;flex:1 1 220px;max-width:420px}
+.find input{box-sizing:border-box;width:100%;font:500 15px var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:8px 12px}
+.find input:focus-visible{outline:2px solid var(--d);outline-offset:1px}
+#hits{position:absolute;z-index:15;top:calc(100% + 4px);left:0;right:0;margin:0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--rule);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:60vh;overflow:auto}
+#hits li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:4px;cursor:pointer;font-size:14px}
+#hits li[aria-selected=true]{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+#hits .mono{font-size:12px;white-space:nowrap}
+.pd{color:var(--d)} .pr{color:var(--r)}
+#member{border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);padding:0;width:min(520px,calc(100vw - 32px));max-height:min(80vh,760px);box-shadow:0 18px 60px rgba(0,0,0,.35)}
+#member::backdrop{background:rgba(10,14,20,.45)}
+#member .in{padding:20px 22px;display:grid;gap:14px}
+#member .top{display:flex;justify-content:space-between;align-items:start;gap:12px}
+#member .x{all:unset;cursor:pointer;font-size:22px;line-height:1;color:var(--muted);padding:2px 6px}
+#member .x:focus-visible{outline:2px solid var(--d)}
+#member h2{margin-bottom:2px}
+#member .com{border-top:1px solid var(--rule);padding-top:10px;font-size:14px}
+#member .com>b,#member .com>a{font-weight:700;color:var(--ink)}
+#member .com ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+#member .role{font:700 10.5px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--panel);background:var(--ink);border-radius:3px;padding:1px 5px;margin-left:6px;white-space:nowrap}
 .note{font-size:13px;color:var(--muted)}
 .callouts{display:grid;gap:10px}
 .callout{border-left:3px solid var(--warn);padding:2px 0 2px 12px}
@@ -104,7 +126,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--d);outline-offset:2
 .pick{display:flex;flex-wrap:wrap;min-width:0;max-width:100%;align-items:center;gap:10px;font-size:13px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 .pick select{font:600 15px var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:8px 34px 8px 12px;max-width:100%;min-width:0;appearance:none;-webkit-appearance:none;
   background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 55%,calc(100% - 13px) 55%;background-size:5px 5px;background-repeat:no-repeat;text-transform:none;letter-spacing:0}
-@media (max-width:720px){.pick{width:100%}.pick select{flex:1}}
+@media (max-width:720px){.find{flex-basis:100%;max-width:none}.pick{width:100%}.pick select{flex:1}}
 .pick select:focus-visible{outline:2px solid var(--d);outline-offset:2px}
 .chip.cut{background:var(--warn-soft);color:var(--warn)}
 .chip.ex{color:var(--muted);border:1px dashed var(--rule)}
@@ -122,13 +144,16 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--d);outline-offset:2
 <div class="wrap">
   <header class="bar">
     <h1>Committees, 120th</h1>
+    <div class="find"><input id="q" type="search" placeholder="Search members" aria-label="Search members" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><ul id="hits" role="listbox" hidden></ul></div>
     <label class="pick">Committee <select id="pick" aria-label="Committee"></select></label>
   </header>
   <section class="tiles" id="tiles" aria-label="Summary"></section>
   <div id="dockets"></div>
 </div>
+<dialog id="member" aria-label="Member"></dialog>
 
 <script src="data.js"></script>
+<script src="members.js"></script>
 <script>
 // Each committee in data.js: {chamber:"S"|"H", name, D:[[name, state/district, kind, note]...], R:[...],
 // chair120, ranking120, status120?:[chair, ranking] (how firm each pick is), size120?:[D,R], callouts?, sources?,
@@ -137,6 +162,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--d);outline-offset:2
 // at the chamber ratio (D 56/100 Senate, 260/435 House); if more members return than a party gets, the page shows seats cut, not who loses one.
 const SHARE={S:56/100,H:260/435};
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+// a member's name as a button that opens their assignments
+const who=(k,n)=>`<button type="button" class="m" data-m="${MROWS[k][n]}">${esc(n)}</button>`;
 const isEx=m=>m[3]==="Ex officio";
 
 function project(c){
@@ -164,7 +191,7 @@ function seatPositions(n){
 }
 function el(tag,attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e;}
 // seat kinds: ret, risk, leave, open; party d/r
-function drawHemi(svg, seats, center){
+function drawHemi(svg, seats, center, key){
   const W=220,H=118,cx=110,cy=108,R=100;
   svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
   const {pos,rows}=seatPositions(seats.length);
@@ -185,6 +212,7 @@ function drawHemi(svg, seats, center){
     // larger invisible hit target so small seats are easy to hover and tap
     g.appendChild(el("circle",{cx:x,cy:y,r:dot*1.5,fill:"transparent"}));
     g.dataset.name=s.name; g.dataset.note=s.note;
+    if(s.row){g.dataset.m=MROWS[key][s.row];g.setAttribute("role","button");}
     svg.appendChild(g);
   });
   const t=el("text",{x:cx,y:cy,"text-anchor":"middle",fill:center.color,"font-family":"Public Sans, system-ui, sans-serif","font-weight":"800","font-size":center.size||15});t.textContent=center.text;svg.appendChild(t);
@@ -193,7 +221,7 @@ const KIND={ret:"Returns",risk:"Uncalled",leave:"Leaves"};
 function seatsFor(P, chamber, which){
   const w=which==="120"?1:0, RN={Chair:"Chair",Ranking:"Ranking member"};
   const toSeat=(m,p)=>{const role=(P.role[m[0]]||[])[w];
-    return {p,k:m[2],role,name:`${m[0]} (${p.toUpperCase()}-${m[1]})`,note:[role&&`${which}th ${RN[role].toLowerCase()}`,KIND[m[2]],m[3]].filter(Boolean).join(" · "),label:`${m[0]} (${m[1]})${role?", "+RN[role]:""}${m[3]?" · "+m[3]:""}`};};
+    return {p,k:m[2],role,row:m[0],name:`${m[0]} (${p.toUpperCase()}-${m[1]})`,note:[role&&`${which}th ${RN[role].toLowerCase()}`,KIND[m[2]],m[3]].filter(Boolean).join(" · "),label:`${m[0]} (${m[1]})${role?", "+RN[role]:""}${m[3]?" · "+m[3]:""}`};};
   const order={ret:0,risk:1,leave:2,open:2};
   let d=P.D.list.map(m=>toSeat(m,"d")), r=P.R.list.map(m=>toSeat(m,"r"));
   if(which==="120"){
@@ -214,22 +242,22 @@ function seatsFor(P, chamber, which){
 const CHIP={ret:"",leave:'<span class="chip leave">Leaves</span>',risk:'<span class="chip risk">Uncalled ?</span>'};
 function roleTag(r){if(!r)return "";const[a,b]=r;
   return `<span class="role">${a&&b?`${a} → ${b}`:a?`${a}, 119th`:`${b}, 120th`}</span>`;}
-function ledger(side, ex, title, role){
+function ledger(side, ex, title, role, k){
   let h=`<h3>${title} · ${side.list.length} now · ${side.leave} leaving${side.cut?` · ${side.cut} seat${side.cut===1?"":"s"} cut`:""} · ${side.open} new</h3>`;
   side.list.forEach((m,i)=>{
-    h+=`<div class="row ${m[2]==="leave"?"left":""} ${role[m[0]]?"lead":""}"><span class="rk">${i+1}</span><span class="nm"><span>${esc(m[0])}</span> <span class="mono" style="font-size:12px;color:var(--muted)">${esc(m[1])}</span>${roleTag(role[m[0]])}${m[3]?`<em>${esc(m[3])}</em>`:""}</span>${CHIP[m[2]]}</div>`;
+    h+=`<div class="row ${m[2]==="leave"?"left":""} ${role[m[0]]?"lead":""}"><span class="rk">${i+1}</span><span class="nm"><span>${who(k,m[0])}</span> <span class="mono" style="font-size:12px;color:var(--muted)">${esc(m[1])}</span>${roleTag(role[m[0]])}${m[3]?`<em>${esc(m[3])}</em>`:""}</span>${CHIP[m[2]]}</div>`;
   });
   if(side.cut>0) h+=`<div class="row"><span class="rk">−</span><span class="nm"><span>${side.cut} seat${side.cut===1?"":"s"} cut</span><em>${side.ret} returning members for ${side.n} seats; leadership picks who stays</em></span><span class="chip cut">Cut</span></div>`;
   if(side.open>0) h+=`<div class="row"><span class="rk">+</span><span class="nm"><span>${side.open} new seat${side.open===1?"":"s"}</span></span><span class="chip open">Open</span></div>`;
-  ex.forEach(m=>{h+=`<div class="row ${m[2]==="leave"?"left":""}"><span class="rk">·</span><span class="nm"><span>${esc(m[0])}</span> <span class="mono" style="font-size:12px;color:var(--muted)">${esc(m[1])}</span><em>Ex officio, outside the seat count</em></span><span class="chip ex">Ex officio</span></div>`;});
+  ex.forEach(m=>{h+=`<div class="row ${m[2]==="leave"?"left":""}"><span class="rk">·</span><span class="nm"><span>${who(k,m[0])}</span> <span class="mono" style="font-size:12px;color:var(--muted)">${esc(m[1])}</span><em>Ex officio, outside the seat count</em></span><span class="chip ex">Ex officio</span></div>`;});
   return h;
 }
 // a subcommittee keeps its 119th size (ex officio members excluded) and splits at its full committee's projected ratio
 function subSplit(P,size){let d=Math.round(size*P.d/(P.d+P.r));if(d<=size-d)d=Math.floor(size/2)+1;d=Math.min(d,size-1);return {D:d,R:size-d};}
-function subsHtml(c,P){
+function subsHtml(c,P,k){
   if(!c.subs)return "";
-  const gone=(p,n)=>c[p].find(m=>m[0]===n)[2]==="leave", nm=(p,n)=>gone(p,n)?`<s>${esc(n)}</s>`:esc(n);
-  const lead=(p,n)=>n&&!gone(p,n)?esc(n):`${n?nm(p,n)+" ":""}<span class="chip open">Open</span>`;
+  const gone=(p,n)=>c[p].find(m=>m[0]===n)[2]==="leave", nm=(p,n)=>gone(p,n)?`<s>${who(k,n)}</s>`:who(k,n);
+  const lead=(p,n)=>n&&!gone(p,n)?who(k,n):`${n?nm(p,n)+" ":""}<span class="chip open">Open</span>`;
   const seats=(n,ret)=>{const open=Math.max(0,n-ret),cut=Math.max(0,ret-n);
     return `<span class="dots" aria-hidden="true">${"<i></i>".repeat(n-open)}${'<i class="o"></i>'.repeat(open)}</span>${open||cut?`<span class="cnt">${open?`${open} open`:`${cut} cut`}</span>`:""}`;};
   const cell=(p,l,n)=>`<span class="${p.toLowerCase()}">${lead(p,l[0])}${seats(n[p],l.filter(x=>x&&!gone(p,x)).length)}</span>`;
@@ -239,20 +267,20 @@ function tile(c,P){
   const r119=`<span class="r">${P.R.list.length}R</span>–<span class="d">${P.D.list.length}D</span>`, r120=`<span class="d">${P.d}D</span>–<span class="r">${P.r}R</span>`;
   return `<div class="tile"><h3>${esc(c.short)}</h3><div class="newd">+${P.D.open} <span>new Democrat${P.D.open===1?"":"s"}</span></div><div class="big">${r119} → ${r120}</div></div>`;
 }
-// id is prefixed so it never matches a #pair hash, which would scroll the page to the docket
-function docket(c,P,id){
+// the element id is prefixed so it never matches a #pair hash, which would scroll the page to the docket
+function docket(c,P,id){  // id: the COMMITTEES key
   const st=i=>c.status120?` <span class="st">${esc(c.status120[i])}</span>`:"";
-    return `<section class="docket" id="${id}">
+    return `<section class="docket" id="c-${id}">
     <div class="docket-head"><h2>${esc(c.name)}</h2>
-      <dl class="leads" style="margin:0"><dt>Chair</dt><dd><span class="r">${esc(P.R.list[0][0])}</span> → <span class="d">${esc(c.chair120)}</span>${st(0)}</dd>
-      <dt>Ranking</dt><dd><span class="d">${esc(P.D.list[0][0])}</span> → <span class="r">${esc(c.ranking120)}</span>${st(1)}</dd></dl></div>
+      <dl class="leads" style="margin:0"><dt>Chair</dt><dd><span class="r">${who(id,P.R.list[0][0])}</span> → <span class="d">${who(id,c.chair120)}</span>${st(0)}</dd>
+      <dt>Ranking</dt><dd><span class="d">${who(id,P.D.list[0][0])}</span> → <span class="r">${who(id,c.ranking120)}</span>${st(1)}</dd></dl></div>
     <div class="charts">
       <figure class="chart" style="margin:0"><svg data-w="119" role="img" aria-label="119th ${esc(c.name)} seats"></svg><div class="cap"><b>119th today</b></div></figure>
       <div class="arrow" aria-hidden="true">→</div>
       <figure class="chart" style="margin:0"><svg data-w="120" role="img" aria-label="Projected 120th ${esc(c.name)} seats"></svg><div class="cap"><b>120th projected</b></div></figure>
     </div>
-    ${subsHtml(c,P)}
-    <div class="cols"><div class="ledger dem">${ledger(P.D,P.exD,"Democrats",P.role)}</div><div class="ledger rep">${ledger(P.R,P.exR,"Republicans",P.role)}</div></div>
+    ${subsHtml(c,P,id)}
+    <div class="cols"><div class="ledger dem">${ledger(P.D,P.exD,"Democrats",P.role,id)}</div><div class="ledger rep">${ledger(P.R,P.exR,"Republicans",P.role,id)}</div></div>
     ${c.callouts&&c.callouts.length?`<div class="callouts">${c.callouts.map(x=>`<div class="callout">${esc(x)}</div>`).join("")}</div>`:""}
     ${c.sources&&c.sources.length?`<div class="sources">Sources: ${c.sources.map(([l,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join(" · ")}</div>`:""}
   </section>`;
@@ -266,12 +294,12 @@ function render(id){
   const parts=[pair.S,pair.H].filter(Boolean).map(k=>[k,COMMITTEES[k],project(COMMITTEES[k])]);
   document.getElementById("tiles").innerHTML=parts.map(([k,c,P])=>tile(c,P)).join("");
   const box=document.getElementById("dockets");
-  box.innerHTML=parts.map(([k,c,P])=>docket(c,P,"c-"+k)).join("");
+  box.innerHTML=parts.map(([k,c,P])=>docket(c,P,k)).join("");
   parts.forEach(([k,c,P])=>{
     const sec=document.getElementById("c-"+k);
     const R119=`${P.R.list.length}R–${P.D.list.length}D`;
-    drawHemi(sec.querySelector('[data-w="119"]'),seatsFor(P,c.chamber,"119"),{text:R119,color:"var(--ink)"});
-    drawHemi(sec.querySelector('[data-w="120"]'),seatsFor(P,c.chamber,"120"),{text:`${P.d}D–${P.r}R`,color:"var(--ink)"});
+    drawHemi(sec.querySelector('[data-w="119"]'),seatsFor(P,c.chamber,"119"),{text:R119,color:"var(--ink)"},k);
+    drawHemi(sec.querySelector('[data-w="120"]'),seatsFor(P,c.chamber,"120"),{text:`${P.d}D–${P.r}R`,color:"var(--ink)"},k);
   });
   document.title=pair.id==="commerce"?"Committees, 120th":`${pair.label} · Committees, 120th`;
 }
@@ -289,10 +317,52 @@ const box=document.getElementById("dockets");
 box.addEventListener("pointerover",e=>{const g=seatOf(e);if(g&&e.pointerType==="mouse"&&!pinned)show(g,e.clientX,e.clientY)});
 box.addEventListener("pointermove",e=>{const g=seatOf(e);if(g&&e.pointerType==="mouse"&&!pinned)show(g,e.clientX,e.clientY)});
 box.addEventListener("pointerout",e=>{const g=seatOf(e);if(g&&e.pointerType==="mouse"&&!pinned&&!g.contains(e.relatedTarget))tip.hidden=true});
-box.addEventListener("click",e=>{const g=seatOf(e);if(!g)return;e.stopPropagation();const was=pinned===g;hide();if(!was){pinned=g;g.classList.add("on");show(g,e.clientX,e.clientY);}});
+box.addEventListener("click",e=>{const g=seatOf(e);if(!g||g.dataset.m)return;e.stopPropagation();const was=pinned===g;hide();if(!was){pinned=g;g.classList.add("on");show(g,e.clientX,e.clientY);}});
 box.addEventListener("focusin",e=>{const g=seatOf(e);if(g){const r=g.getBoundingClientRect();show(g,r.right,r.top)}});
 box.addEventListener("focusout",e=>{if(seatOf(e)&&!pinned)tip.hidden=true});
 document.addEventListener("click",hide);addEventListener("scroll",hide,{passive:true});
+
+// Member panel. Named seats and every member name carry data-m, an index into MEMBERS.
+const dlg=document.getElementById("member"), PARTY={D:"Democrat",R:"Republican"};
+function openMember(i){
+  const [name,ch,p,seat,kind,note,list]=MEMBERS[i];
+  const role=(a,b)=>a||b?`<span class="role">${a&&b?`${esc(a)} → ${esc(b)}`:a?`${esc(a)}, 119th`:`${esc(b)}, 120th`}</span>`:"";
+  const chip={leave:'<span class="chip leave">Leaves</span>',new:'<span class="chip open">New</span>'}[kind]||"";
+  const coms=[...list].sort((a,b)=>!!(b[1]||b[2])-!!(a[1]||a[2])||b[3].length-a[3].length).map(([ci,a,b,subs])=>{const [n,pair,sn]=MCOMM[ci];
+    return `<div class="com">${pair?`<a href="#${pair}">${esc(n)}</a>`:`<b>${esc(n)}</b>`}${role(a,b)}${subs.length?`<ul>${subs.map(([s,r])=>`<li>${esc(sn[s])}${r?` · ${esc(r.toLowerCase())}`:""}</li>`).join("")}</ul>`:""}</div>`;}).join("");
+  dlg.innerHTML=`<div class="in"><div class="top"><div><h2>${esc(name)}</h2><span class="mono p${p.toLowerCase()}">${ch==="S"?"Senate":"House"} · ${PARTY[p]} · ${esc(seat)}</span></div><button type="button" class="x" aria-label="Close">×</button></div>
+    ${chip||note?`<div>${chip} ${esc(note)}</div>`:""}
+    ${list.length?`<h3>119th committees</h3>${coms}`:`<div class="note">${kind==="new"?"No assignments yet":"No committees"}</div>`}</div>`;
+  hide();if(!dlg.open)dlg.showModal();dlg.scrollTop=0;
+}
+document.addEventListener("click",e=>{const m=e.target.closest&&e.target.closest("[data-m]");if(!m||m.closest("#hits"))return;
+  e.preventDefault();openMember(+m.dataset.m);}); // preventDefault keeps a name inside a <summary> from toggling it
+box.addEventListener("keydown",e=>{const g=seatOf(e);if(g&&g.dataset.m&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openMember(+g.dataset.m);}});
+dlg.addEventListener("click",e=>{if(e.target===dlg||e.target.closest(".x,a"))dlg.close();});
+
+const q=document.getElementById("q"), hits=document.getElementById("hits");
+const fold=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const words=MEMBERS.map(m=>fold(m[0]+" "+m[3]+" "+m[3].replace("-"," ")).replace(/["().,]/g,"").split(/[\s]+/));
+let sel=0;
+function search(){
+  const terms=fold(q.value).replace(/["().,]/g,"").split(/\s+/).filter(Boolean);
+  const found=terms.length?MEMBERS.map((m,i)=>i).filter(i=>terms.every(t=>words[i].some(w=>w.startsWith(t)||w.split("-").some(x=>x.startsWith(t))))):[];
+  sel=0;hits.hidden=!terms.length;q.setAttribute("aria-expanded",String(!hits.hidden));
+  hits.innerHTML=found.map((i,n)=>{const m=MEMBERS[i];return `<li role="option" id="hit${n}" data-m="${i}"><span>${esc(m[0])}${m[4]==="leave"?' <span class="chip leave">Leaves</span>':m[4]==="new"?' <span class="chip open">New</span>':""}</span><span class="mono p${m[2].toLowerCase()}">${m[1]==="S"?"Sen":"Rep"} ${m[2]}-${esc(m[3])}</span></li>`;}).join("")||'<li aria-disabled="true">No match</li>';
+  mark();
+}
+function mark(){[...hits.children].forEach((l,n)=>l.setAttribute("aria-selected",String(n===sel&&!!l.dataset.m)));
+  const l=hits.children[sel];if(l&&!hits.hidden){l.scrollIntoView({block:"nearest"});q.setAttribute("aria-activedescendant",l.id);}else q.removeAttribute("aria-activedescendant");}
+function closeHits(){hits.hidden=true;q.setAttribute("aria-expanded","false");q.removeAttribute("aria-activedescendant");}
+function choose(l){if(!l||!l.dataset.m)return;closeHits();q.value="";openMember(+l.dataset.m);}
+q.addEventListener("input",search);q.addEventListener("focus",()=>{if(q.value)search();});
+q.addEventListener("keydown",e=>{const n=hits.children.length;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sel=(sel+(e.key==="ArrowDown"?1:n-1))%n||0;mark();}
+  else if(e.key==="Enter"){e.preventDefault();if(!hits.hidden)choose(hits.children[sel]);}
+  else if(e.key==="Escape")closeHits();});
+hits.addEventListener("mousedown",e=>e.preventDefault());
+hits.addEventListener("click",e=>choose(e.target.closest("li")));
+q.addEventListener("blur",closeHits);
 </script>
 </body>
 </html>

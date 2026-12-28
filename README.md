@@ -4,6 +4,6 @@ Key Senate and House committees: the 119th roster next to a projected 120th, usi
 
 Live at https://committees-120th.pages.dev (Cloudflare Pages).
 
-- `public/data.js` holds the rosters: `PAIRS` drives the dropdown, `COMMITTEES` has each committee's members, status, notes and `subs` (subcommittees: current top Democrat and Republican first, then members, from unitedstates/congress-legislators). A subcommittee leader who leaves Congress shows as Open.
+- `public/data.js` holds the rosters: `PAIRS` drives the dropdown, `COMMITTEES` has each committee's members, status, notes and `subs` (subcommittees: current top Democrat and Republican first, then members, from unitedstates/congress-legislators). A subcommittee leader who leaves Congress shows as Open. Seat dots keep each subcommittee's 119th size and split it at the full committee's projected ratio; a trailing 1 marks the AI-relevant ones.
 - `public/index.html` renders them. Without a `size120`, a committee keeps its 119th size and splits at the chamber ratio; if more members return than a party gets, the page shows the seats cut without naming who loses one.
 - `./deploy.sh` publishes `public/`.

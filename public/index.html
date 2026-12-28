@@ -72,7 +72,7 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:now
 .tbl{overflow-x:auto}
 .subs{display:grid;align-content:start}
 .subs h3{padding-bottom:4px;border-bottom:2px solid var(--rule)}
-.subs summary,.subs .mem{display:grid;grid-template-columns:minmax(0,1fr) 116px 116px;gap:10px}
+.subs summary,.subs .mem{display:grid;grid-template-columns:minmax(0,1fr) 122px 122px;gap:10px}
 .subs details{border-bottom:1px solid var(--rule)}
 .subs summary{padding:7px 0;font-size:14px;align-items:baseline;cursor:pointer;list-style:none}
 .subs summary::-webkit-details-marker{display:none}
@@ -85,6 +85,12 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:now
 .subs .d{color:var(--d)} .subs .r{color:var(--r)}
 .subs summary .d,.subs summary .r{font-weight:700}
 .subs s{color:var(--muted);font-weight:400;text-decoration-thickness:1px}
+.subs details.ai{background:var(--warn-soft);box-shadow:-6px 0 0 var(--warn-soft),6px 0 0 var(--warn-soft)}
+.subs .chip.aic{background:var(--warn);color:var(--panel);padding:1px 5px;margin-left:4px}
+.subs .dots{display:flex;flex-wrap:wrap;gap:2px;margin-top:4px}
+.subs .dots i{width:7px;height:7px;box-sizing:border-box;border-radius:50%;background:currentColor}
+.subs .dots i.o{background:none;border:1px dashed currentColor}
+.subs .cnt{display:block;font:500 11.5px var(--mono)}
 .subs .mem{grid-template-columns:1fr 1fr;padding:2px 0 10px 16px;font-size:13px}
 @container (max-width:440px){.subs summary{grid-template-columns:1fr 1fr}.subs .sn{grid-column:1/-1}.subs summary .d{padding-left:16px}}
 .note{font-size:13px;color:var(--muted)}
@@ -126,7 +132,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--d);outline-offset:2
 <script>
 // Each committee in data.js: {chamber:"S"|"H", name, D:[[name, state/district, kind, note]...], R:[...],
 // chair120, ranking120, status120?:[chair, ranking] (how firm each pick is), size120?:[D,R], callouts?, sources?,
-// subs?:[[name, [D leader or null, ...D members], [R leader or null, ...R members], note?]...], names matching D/R above}. kind: ret | leave | risk.
+// subs?:[[name, [D leader or null, ...D members], [R leader or null, ...R members], note?, ai? (1 = highlighted)]...], names matching D/R above}. kind: ret | leave | risk.
 // Notes of "Ex officio" sit outside the seat count. Without size120, the 120th keeps the 119th size and splits it
 // at the chamber ratio (D 56/100 Senate, 260/435 House); if more members return than a party gets, the page shows seats cut, not who loses one.
 const SHARE={S:56/100,H:260/435};
@@ -218,11 +224,16 @@ function ledger(side, ex, title, role){
   ex.forEach(m=>{h+=`<div class="row ${m[2]==="leave"?"left":""}"><span class="rk">·</span><span class="nm"><span>${esc(m[0])}</span> <span class="mono" style="font-size:12px;color:var(--muted)">${esc(m[1])}</span><em>Ex officio, outside the seat count</em></span><span class="chip ex">Ex officio</span></div>`;});
   return h;
 }
-function subsHtml(c){
+// a subcommittee keeps its 119th size (ex officio members excluded) and splits at its full committee's projected ratio
+function subSplit(P,size){let d=Math.round(size*P.d/(P.d+P.r));if(d<=size-d)d=Math.floor(size/2)+1;d=Math.min(d,size-1);return {D:d,R:size-d};}
+function subsHtml(c,P){
   if(!c.subs)return "";
   const gone=(p,n)=>c[p].find(m=>m[0]===n)[2]==="leave", nm=(p,n)=>gone(p,n)?`<s>${esc(n)}</s>`:esc(n);
   const lead=(p,n)=>n&&!gone(p,n)?esc(n):`${n?nm(p,n)+" ":""}<span class="chip open">Open</span>`;
-  return `<div class="subs"><h3>Subcommittees</h3>${c.subs.map(([n,D,R,note])=>`<details><summary><span class="sn">${esc(n)}${note?`<em>${esc(note)}</em>`:""}</span><span class="d">${lead("D",D[0])}</span><span class="r">${lead("R",R[0])}</span></summary><div class="mem">${[["D",D],["R",R]].map(([p,l])=>`<span class="${p.toLowerCase()}">${l.filter(Boolean).map(x=>nm(p,x)).join(", ")}</span>`).join("")}</div></details>`).join("")}</div>`;
+  const seats=(n,ret)=>{const open=Math.max(0,n-ret),cut=Math.max(0,ret-n);
+    return `<span class="dots" aria-hidden="true">${"<i></i>".repeat(n-open)}${'<i class="o"></i>'.repeat(open)}</span>${open||cut?`<span class="cnt">${open?`${open} open`:`${cut} cut`}</span>`:""}`;};
+  const cell=(p,l,n)=>`<span class="${p.toLowerCase()}">${lead(p,l[0])}${seats(n[p],l.filter(x=>x&&!gone(p,x)).length)}</span>`;
+  return `<div class="subs"><h3>Subcommittees</h3>${c.subs.map(([n,D,R,note,ai])=>{const N=subSplit(P,[...D,...R].filter(Boolean).length);return `<details${ai?' class="ai"':""}><summary><span class="sn">${esc(n)}${ai?' <span class="chip aic">AI</span>':""}${note?`<em>${esc(note)}</em>`:""}</span>${cell("D",D,N)}${cell("R",R,N)}</summary><div class="mem">${[["D",D],["R",R]].map(([p,l])=>`<span class="${p.toLowerCase()}">${l.filter(Boolean).map(x=>nm(p,x)).join(", ")}</span>`).join("")}</div></details>`;}).join("")}</div>`;
 }
 function tile(c,P){
   const r119=`<span class="r">${P.R.list.length}R</span>–<span class="d">${P.D.list.length}D</span>`, r120=`<span class="d">${P.d}D</span>–<span class="r">${P.r}R</span>`;
@@ -240,7 +251,7 @@ function docket(c,P,id){
       <div class="arrow" aria-hidden="true">→</div>
       <figure class="chart" style="margin:0"><svg data-w="120" role="img" aria-label="Projected 120th ${esc(c.name)} seats"></svg><div class="cap"><b>120th projected</b></div></figure>
     </div>
-    ${subsHtml(c)}
+    ${subsHtml(c,P)}
     <div class="cols"><div class="ledger dem">${ledger(P.D,P.exD,"Democrats",P.role)}</div><div class="ledger rep">${ledger(P.R,P.exR,"Republicans",P.role)}</div></div>
     ${c.callouts&&c.callouts.length?`<div class="callouts">${c.callouts.map(x=>`<div class="callout">${esc(x)}</div>`).join("")}</div>`:""}
     ${c.sources&&c.sources.length?`<div class="sources">Sources: ${c.sources.map(([l,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join(" · ")}</div>`:""}

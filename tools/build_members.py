@@ -2,7 +2,8 @@
 
 Rosters come from unitedstates/congress-legislators, departures and 120th leaders from
 Foundry's tracker; statuses in public/data.js win. Fails if returning + new members do
-not add up to the 120th's party totals. Run: python3 tools/build_members.py [cache_dir]
+not add up to the 120th's party totals, or if a page roster differs from
+tools/sen_dems_120.json (Senate Democrats' 120th assignments, Dec 29 release). Run: python3 tools/build_members.py [cache_dir]
 """
 import html, json, pathlib, re, subprocess, sys, unicodedata
 import yaml
@@ -58,6 +59,7 @@ new_house = next(t[1:] for t in tables if t[0][0] == "District")
 
 src = (ROOT / "public/data.js").read_text()
 PAIRS = json.loads(src.split("const PAIRS = ")[1].split(";\nconst COMMITTEES")[0])
+DEMS_120 = json.loads((ROOT / "tools/sen_dems_120.json").read_text())
 PAGE = json.loads(src.split("const COMMITTEES = ")[1].rstrip().rstrip(";"))
 key_of = {v: k for k, v in PAGE_IDS.items()}
 pair_of = {p[c]: p["id"] for p in PAIRS for c in "SH" if c in p}
@@ -78,6 +80,9 @@ rows, page_status, bad = {}, {}, []
 for key, c in PAGE.items():
     for p in "DR":
         for name, st, kind, note in c[p]:
+            if kind == "new":
+                continue  # matched once the arrivals are in
+            kind = "ret" if kind == "off" else kind
             sur = norm(re.sub(r"^([A-Z]\. ?)+", "", name))
             hit = [b for b, x in people.items() if x["ch"] == c["chamber"] and norm(x["n"]).endswith(sur) and x["seat"].split("-")[0] == st.split("-")[0]
                    and (c["chamber"] == "S" or x["seat"] == st)]
@@ -148,6 +153,22 @@ for name, ch, party, s, gone in arrivals:
     else:
         people["new:" + s + name] = dict(n=name, last=name.split()[-1], ch=ch, p=party, seat=s, k="new", note=note, c=[])
 
+# Senate Democrats' 120th rosters: the release and the page must name the same people.
+def senator(name, st):
+    hit = [b for b, x in people.items() if (x["ch"] == "S" and x["k"] != "leave" or x.get("up")) and x["p"] == "D"
+           and x["seat"][:2] == st and norm(x["n"]).endswith(norm(name).split()[-1])]
+    assert len(hit) == 1, (name, st, hit)
+    return hit[0]
+next_c = {i: [senator(n, st) for n, st in v] for i, v in DEMS_120.items()}
+for key, c in PAGE.items():
+    for p in "DR":
+        for name, st, kind, note in c[p]:
+            if kind == "new":
+                rows[key][name] = senator(name, st)
+    if PAGE_IDS[key] in next_c:
+        page = {rows[key][n] for n, _, kind, note in c["D"] if kind in ("ret", "new") and note != "Ex officio"}
+        assert page == set(next_c[PAGE_IDS[key]]), (key, page ^ set(next_c[PAGE_IDS[key]]))
+
 # Totals for the 120th must match the election result.
 tot = {"S": {"D": 0, "R": 0}, "H": {"D": 0, "R": 0}}
 NONVOTING = {"DC", "PR", "GU", "VI", "AS", "MP"}
@@ -187,6 +208,8 @@ for c in comms:
                 if (only is None or m["bioguide"] in only) and m.get("title") != "Ex Officio":
                     add(m["bioguide"], ci)[3].append([si, role(m.get("title"))])
 
+served = set(roll)  # (member, committee) pairs that exist in the 119th
+
 # Leaders for the 120th.
 def lead_id(ch, name):
     k = re.sub(r"\W+", " ", name.lower().replace("permanent select committee on ", "").replace("select committee on ", "").replace("special committee on ", "")).strip()
@@ -217,12 +240,22 @@ for (b, ci), a in sorted(roll.items(), key=lambda kv: kv[0][1]):
     else:
         raise SystemExit(f"unknown member {b}")
 
+# Members with 120th rosters: 120th roles move to that list, and the 119th list keeps only 119th seats.
+for b in {b for v in next_c.values() for b in v}:
+    lead = {a[0]: a[2] for a in people[b]["c"] if a[2]}
+    for key, c in PAGE.items():
+        if any(rows[key].get(n) == b and note == "Ex officio" for n, _, _, note in c["D"]):
+            lead.setdefault(cindex[PAGE_IDS[key]], "Ex officio")
+    cis = [cindex[i] for i, v in next_c.items() if b in v]
+    people[b]["next"] = sorted(([ci, lead.get(ci, "")] for ci in {*cis, *lead}), key=lambda a: (not a[1], MCOMM[a[0]][0]))
+    people[b]["c"] = [[a[0], a[1], "", a[3]] for a in people[b]["c"] if (b, a[0]) in served]
+
 order = sorted(people, key=lambda b: (norm(people[b]["last"]), people[b]["n"]))
 idx = {b: i for i, b in enumerate(order)}
-out = [[x["n"], x["ch"], x["p"], x["seat"], x["k"], x["note"], x["c"]] for x in (people[b] for b in order)]
+out = [[x["n"], x["ch"], x["p"], x["seat"], x["k"], x["note"], x["c"]] + ([x["next"]] if "next" in x else []) for x in (people[b] for b in order)]
 j = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 (ROOT / "public/members.js").write_text(
-    "// Built by tools/build_members.py; do not edit. MEMBERS: [name, chamber, party, seat, ret|leave|new, note, [[MCOMM index, 119th role, 120th role, [[subcommittee index, role]...]]...]].\n"
+    "// Built by tools/build_members.py; do not edit. MEMBERS: [name, chamber, party, seat, ret|leave|new, note, [[MCOMM index, 119th role, 120th role, [[subcommittee index, role]...]]...], [[MCOMM index, 120th role]...] if the 120th roster is out].\n"
     f"const MCOMM = {j(MCOMM)};\nconst MEMBERS = [\n" + ",\n".join(map(j, out)) + "\n];\n"
     "// Name on a committee page -> MEMBERS index.\n"
     f"const MROWS = {j({k: {n: idx[b] for n, b in v.items()} for k, v in rows.items()})};\n")
